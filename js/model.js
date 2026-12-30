@@ -4,25 +4,46 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { LOW, Y1, Y2, DOORS, STAIR, MOON, PORCH, RING, WALL, WALL_TODAY, STUPA, SEAT } from './measurements.js';
 import { Builder, box, clip, place, rad, seeded, sweep } from './geo.js';
-import * as carve from './sculpt.js';
+import { JOBS } from './sculpt.js';
 import { material } from './materials.js';
 
-let carved;
-// Slow part: done once, one figure at a time so the page can show progress.
-export async function carveAll(tick) {
-  const run = STAIR.risers * STAIR.tread - .2;
-  const jobs = {
-    buddha: () => carve.buddha(), lap: () => carve.buddha('lap'), lion: carve.lion, dwarf: () => carve.dwarf(),
-    small: () => carve.dwarf(.026), guard: () => carve.guardstone(), gargoyle: carve.gargoyle,
-    rail: () => carve.balustrade(run, STAIR.risers * STAIR.rise, STAIR.rail),
-    porchRail: () => carve.balustrade(PORCH.risers * PORCH.tread - .1, LOW.h, STAIR.rail),
-  };
-  carved = {};
-  const names = Object.keys(jobs);
-  for (let i = 0; i < names.length; i++) {
-    await tick(i / names.length);
-    carved[names[i]] = jobs[names[i]]();
+const carved = {};
+
+function keep(name, shapes) {
+  carved[name] = {};
+  for (const [level, { index, position, normal, uv }] of Object.entries(shapes)) {
+    const g = carved[name][level] = new THREE.BufferGeometry();
+    g.setIndex(new THREE.BufferAttribute(index, 1));
+    g.setAttribute('position', new THREE.BufferAttribute(position, 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   }
+}
+
+// Shares the carving between background threads.
+const inBackground = (names, q, done) => new Promise((resolve, reject) => {
+  const queue = [...names], crew = [], fail = why => { clearTimeout(patience); crew.forEach(w => w.terminate()); reject(why); };
+  const patience = setTimeout(() => fail(new Error('No answer from the background threads')), 5000);
+  let left = names.length;
+  for (let i = Math.min(left, 6, Math.max(1, (navigator.hardwareConcurrency || 2) - 1)); i > 0; i--) {
+    const w = new Worker(new URL('./carver.js', import.meta.url), { type: 'module' });
+    crew.push(w);
+    w.onerror = fail;
+    w.onmessage = ({ data }) => {
+      clearTimeout(patience);
+      if (data.name) { done(data.name, data.shapes); left--; }
+      if (!left) { crew.forEach(x => x.terminate()); resolve(); }
+      else if (queue.length) w.postMessage({ name: queue.shift(), q });
+    };
+  }
+});
+
+// The slow part, done once. tick reports how much is finished.
+export async function carveAll(tick, q) {
+  const names = Object.keys(JOBS), missing = () => names.filter(n => !carved[n]);
+  const done = (name, shapes) => { keep(name, shapes); tick(1 - missing().length / names.length); };
+  try { await inBackground(names, q, done); }
+  catch { for (const n of missing()) { done(n, JOBS[n](q)); await tick(1 - missing().length / names.length); } }
 }
 
 const LOW_EDGE = [[17.9, 0], [18.62, 0], [18.62, .14], [18.5, .17], [18.5, .27], [18.42, .34], [18.24, .4], [18.24, .94],
@@ -97,24 +118,22 @@ function platforms(b) {
   b.add('paving|reset', disc(11.6, Y2 - .004));
 
   // Two carved bands: lions below, dwarfs above, each figure between small pilasters.
-  const n = 180, lions = [], dwarfs = [], posts = [];
+  const n = 180, posts = [], figures = { lionSide: [], lionFront: [], lift: [], dance: [], rest: [] };
   for (let i = 0; i < n; i++) {
     const a = i * 360 / n + 1, off = Math.abs(((a + 45) % 90) - 45);
     if (off < 7.6) continue;
-    const flip = i % 2 ? 1 : -1;
-    lions.push(place(12.42, Y1 + .385, a, [flip, 1, 1]));
-    dwarfs.push(place(12.4, Y1 + .885, a, [flip, 1, 1]));
+    figures[i % 3 === 1 ? 'lionFront' : 'lionSide'].push(place(12.42, Y1 + .385, a, [i % 4 < 2 ? 1 : -1, 1, 1]));
+    figures[['dance', 'lift', 'rest', 'dance', 'rest'][i % 5]].push(place(12.4, Y1 + .885, a, [i % 4 < 2 ? 1 : -1, 1, 1]));
     posts.push(place(12.42, Y1 + .38, a + 1), place(12.4, Y1 + .88, a + 1, [1, .78, 1]));
   }
-  b.many('stone|reset', carved.lion, lions);
-  b.many('stone|reset', carved.dwarf, dwarfs);
+  for (const [name, at] of Object.entries(figures)) b.carve('carved|reset', carved[name], at, 7);
   const post = mergeGeometries([box(-.03, .03, 0, .36, -.02, .07), box(-.045, .045, .3, .36, -.02, .1), box(-.045, .045, 0, .05, -.02, .1)]);
   b.many('stone|reset', post, posts);
-  b.many('stone|reset', carved.gargoyle, [22, 45, 68, 112, 135, 158, 202, 225, 248, 292, 315, 338].map(a => place(18.4, 1.02, a, 1.1)));
+  b.many('stone|reset', carved.gargoyle.fine, [22, 45, 68, 112, 135, 158, 202, 225, 248, 292, 315, 338].map(a => place(18.4, 1.02, a, 1.1)));
 }
 
 function stairs(b, state) {
-  const { risers, rise, tread, clear, rail, r0 } = STAIR, foot = r0 + (risers - 1) * tread, small = [];
+  const { risers, rise, tread, clear, rail, r0 } = STAIR, foot = r0 + (risers - 1) * tread, small = [], guards = [];
   const moon = halfDisc(MOON.r, MOON.thick);
   for (const d of DOORS) {
     const m = place(0, Y1, d);
@@ -122,16 +141,21 @@ function stairs(b, state) {
       const z = r0 + (risers - k) * tread;
       b.add('stone|reset', box(-clear / 2, clear / 2, (k - 1) * rise, k * rise - .05, 11.7, z), m);
       b.add('stone|reset', box(-clear / 2, clear / 2, k * rise - .05, k * rise, 11.7, z + .035), m);
-      for (let i = 0; i < 9; i++) small.push(place(z - .005, Y1 + (k - 1) * rise + (k === 1 ? .07 : .008), d, [i % 2 ? .52 : -.52, k === 1 ? .36 : .5, .6], (i - 4) * .226));
+      for (let i = 0; i < 9; i++) small.push(place(z - .005, Y1 + (k - 1) * rise + (k === 1 ? .07 : .008), d, [(i + k) % 4 < 2 ? .52 : -.52, k === 1 ? .3 : .5, .6], (i - 4) * .226));
     }
     b.add('stone|reset', box(-1.32, 1.32, 0, .07, foot, foot + .16), m);
     for (const s of [-1, 1]) {
-      b.add('stone|reset', carved.rail, place(r0 - .15, Y1, d, 1, s * (clear + rail) / 2));
-      b.add('stone|reset', carved.guard, place(foot + .14, Y1, d, [s, 1, 1], s * 1.44));
+      b.add('stone|reset', carved.rail.fine, place(r0 - .15, Y1, d, 1, s * (clear + rail) / 2));
+      guards.push(place(foot + .14, Y1, d, [-s, 1, 1], s * 1.44)); // the pot is held on the stair side
     }
     b.add('moon|reset', moon, place(foot + .16, Y1 + MOON.thick, d));
   }
-  b.many('stone|reset', carved.small, small);
+  b.carve('carved|reset', carved.guard, guards, 9);
+  stairDwarfs(b, small);
+}
+
+function stairDwarfs(b, list) {
+  ['smallLift', 'smallRest', 'smallDance'].forEach((name, j) => b.carve('carved|reset', carved[name], list.filter((_, i) => (i * 7 + (i / 9 | 0)) % 3 === j), 6));
 }
 
 function porch(b, state, random) {
@@ -172,12 +196,12 @@ function porch(b, state, random) {
     b.add('stone|reset', box(-1.08, 1.08, k * rise - .05, k * rise, 22.9, z + .035), m);
     if (k > 1 && k < risers) for (let i = 0; i < 10; i++) small.push(place(z - .005, (k - 1) * rise + .01, 0, [i % 2 ? .52 : -.52, .56, .6], (i - 4.5) * .205));
   }
-  b.many('stone|reset', carved.small, small);
-  for (const s of [-1, 1]) b.add('stone|reset', carved.porchRail, place(narrow.r1 - .1, 0, 0, 1, s * 1.27));
+  stairDwarfs(b, small);
+  for (const s of [-1, 1]) b.add('stone|reset', carved.porchRail.fine, place(narrow.r1 - .1, 0, 0, 1, s * 1.27));
   b.add('stone|reset', halfDisc(1, .09), place(foot + .02, .09, 0));
   // Only the eastern of the two outer guardstones still stands.
-  b.add('stone|reset', carved.guard, place(foot + .12, 0, 0, [-.86, .9, .9], -1.42));
-  if (state === 'orig') b.add('stone|infer', carved.guard, place(foot + .12, 0, 0, [.86, .9, .9], 1.42));
+  b.carve('carved|reset', carved.guard, [place(foot + .12, 0, 0, [.86, .9, .9], -1.42)], 6);
+  if (state === 'orig') b.carve('carved|infer', carved.guard, [place(foot + .12, 0, 0, [-.86, .9, .9], 1.42)], 6);
 }
 
 function parapetAndColumns(b, state, random) {
@@ -287,8 +311,9 @@ function statues(b, state) {
     const m = place(SEAT.r, Y2, d);
     for (const [w, z, y0, y1] of seat) b.add('stone|place', box(-w, w, y0, y1, -z, z), m);
     const at = place(SEAT.r + .02, Y2 + SEAT.h, d);
-    if (d !== 90) b.add('stone|place', carved.buddha, at);
-    else b.add(state === 'today' ? 'stone|place' : 'stone|infer', state === 'today' ? carved.lap : carved.buddha, at);
+    // Today only the lap survives on the east, and the north statue shows where it was mended.
+    const now = { 0: 'cracked', 90: 'lap' }[d] ?? 'buddha';
+    b.carve(state === 'orig' && d === 90 ? 'carved|infer' : 'carved|place', carved[state === 'today' ? now : 'buddha'], [at], 9);
   }
 }
 
@@ -393,11 +418,11 @@ export function build(state) {
   stupa(b, state);
   statues(b, state);
   innerColumns(b, state);
-  if (state === 'today') return { group: (fallenStones(b, random), b.finish()) };
+  if (state === 'today') return { group: (fallenStones(b, random), b.finish()), figures: b.figures };
   lamps(b);
   const group = b.finish(), roofs = { cone: roof('cone'), dome: roof('dome'), open: roof('open') };
   Object.values(roofs).forEach(r => group.add(r));
-  return { group, roofs };
+  return { group, roofs, figures: b.figures };
 }
 
 // ---- Surroundings, the same in both views ----

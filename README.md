@@ -40,7 +40,7 @@ Then open http://localhost:8137. You need a browser with WebGL 2, and an interne
 - **Estimated from photos:** the brick wall's height, the stupa's surviving height, the parapet, and the pattern of damage to the wall.
 - **Borrowed:** the heights of the lost inner columns come from the Vatadage at Medirigiriya, which has the same 16, 20 and 32 column rings.
 - **Imagined:** the roof shapes, wall paintings, doors, lamps and the top of the stupa.
-- **Simplified:** the carvings are sculpted in code. They are not scans of the real ones.
+- **Sculpted by eye:** the guardstones, lions, dwarfs and Buddha statues follow photos of the real carvings. They are not scans, and the repeated figures use only a few designs.
 
 Every measurement, its source and how far to trust it is in [docs/measurements.md](docs/measurements.md). Corrections are welcome, especially from surveys or site reports.
 
@@ -53,6 +53,8 @@ Everything is generated in the browser from code, with no photo textures or down
 | `js/measurements.js` | Every size and position. Change a number here and the building changes. |
 | `js/model.js` | Builds both versions of the monument |
 | `js/sculpt.js` | The carved figures |
+| `js/solids.js` | The sculpting tools they are made with |
+| `js/carver.js` | Carves the figures in background threads, so the page loads faster |
 | `js/materials.js` | Stone, brick, plaster and tile surfaces |
 | `js/textures.js` | Moonstone, flower panels and wall painting |
 | `js/geo.js` | Shape helpers |

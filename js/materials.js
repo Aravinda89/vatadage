@@ -6,7 +6,7 @@ import { flowerPanel, leaves, moonstone, mural } from './textures.js';
 export const shared = { uEv: { value: 0 }, uRoof: { value: 0 } };
 
 const NOISE = /* glsl */`
-varying vec3 vP; varying vec3 vG;
+varying vec3 vP; varying vec3 vG; varying vec2 vC;
 uniform float uAge, uEv, uRoof; uniform vec3 uEvCol;
 float gH, gR;
 float h31(vec3 p){p=fract(p*.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*p.z);}
@@ -34,6 +34,13 @@ const SURF = {
   stone: `vec3 surf(vec3 p, vec3 N){return stone(p,N);}`,
 
   relief: `vec3 surf(vec3 p, vec3 N){vec3 c=stone(p,N);gH*=.5;return c;}`,
+
+  // Figures from sculpt.js. vC.x is how open the spot is, vC.y how sharp an edge it sits on.
+  carved: `vec3 surf(vec3 p, vec3 N){
+    vec3 c=stone(p,N); gH*=.28;
+    float open_=smoothstep(.05,.95,vC.x);
+    c=mix(c*mix(vec3(.62),vec3(.44,.41,.37),uAge),c*1.06,open_);
+    return mix(c,mix(c,vec3(.60,.49,.34),.5),smoothstep(.25,.8,vC.y)*open_*uAge*.55);}`,
 
   brick: `vec3 surf(vec3 p, vec3 N){
     float r=length(p.xz), a=atan(p.x,p.z); vec2 e=normalize(p.xz+1e-5);
@@ -134,13 +141,13 @@ export function material(key, age) {
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, uniforms);
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vP; varying vec3 vG;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vP; varying vec3 vG; varying vec2 vC;')
       .replace('#include <project_vertex>', `#include <project_vertex>
         vec4 wp_=vec4(transformed,1.); vec3 wn_=objectNormal;
         #ifdef USE_INSTANCING
         wp_=instanceMatrix*wp_; wn_=mat3(instanceMatrix)*wn_;
         #endif
-        vP=(modelMatrix*wp_).xyz; vG=mat3(modelMatrix)*wn_;`);
+        vP=(modelMatrix*wp_).xyz; vG=mat3(modelMatrix)*wn_; vC=uv;`);
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>\n${NOISE}${STONE}${SURF[surf]}`)
       .replace('#include <color_fragment>', `

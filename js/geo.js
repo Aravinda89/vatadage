@@ -128,7 +128,7 @@ function tidy(g) {
 
 // Collects shapes by material, then joins them into as few meshes as possible.
 export class Builder {
-  constructor(material) { this.material = material; this.parts = new Map(); this.group = new THREE.Group(); }
+  constructor(material) { this.material = material; this.parts = new Map(); this.group = new THREE.Group(); this.figures = []; }
   add(key, geometry, matrix) {
     const g = tidy(geometry.clone());
     if (matrix) {
@@ -139,19 +139,30 @@ export class Builder {
     this.parts.get(key).push(g);
   }
   many(key, geometry, matrices) {
-    if (!matrices.length) return;
+    if (!matrices.length) return [];
     const mirrored = matrices.filter(x => x.determinant() < 0);
-    if (mirrored.length && mirrored.length < matrices.length) {
-      this.many(key, geometry, matrices.filter(x => x.determinant() >= 0));
-      this.many(key, geometry, mirrored);
-      return;
-    }
-    if (mirrored.length) geometry = reversed(tidy(geometry.clone()));
+    if (mirrored.length && mirrored.length < matrices.length)
+      return [...this.many(key, geometry, matrices.filter(x => x.determinant() >= 0)), ...this.many(key, geometry, mirrored)];
+    if (mirrored.length) geometry = geometry.userData.mirror ??= reversed(tidy(geometry.clone()));
     const m = new THREE.InstancedMesh(geometry, this.material(key), matrices.length);
     matrices.forEach((x, i) => m.setMatrixAt(i, x));
     m.castShadow = m.receiveShadow = true;
     m.computeBoundingSphere();
     this.group.add(m);
+    return [m];
+  }
+  // Carved figures, in groups by bearing. Each group shows its close version only within reach metres.
+  carve(key, { fine, coarse }, matrices, reach) {
+    const groups = new Map(), at = new THREE.Vector3();
+    for (const m of matrices) {
+      at.setFromMatrixPosition(m);
+      const k = Math.round(Math.atan2(at.x, -at.z) / Math.PI * 6 + 12) % 12;
+      groups.set(k, [...groups.get(k) ?? [], m]);
+    }
+    for (const list of groups.values()) {
+      const ball = new THREE.Box3().setFromPoints(list.map(m => at.setFromMatrixPosition(m).clone())).getBoundingSphere(new THREE.Sphere());
+      this.figures.push({ near: this.many(key, fine, list), far: this.many(key, coarse, list), ball, reach });
+    }
   }
   finish() {
     for (const [key, list] of this.parts) {

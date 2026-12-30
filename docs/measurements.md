@@ -52,6 +52,26 @@ Moonstone bands, from the outside in: flames, geese, elephants, horses, creeper,
 | Buddha statues | 1.5 m (5 ft) | Published | [W] |
 | Statue seats | 0.86 m (2 ft 10 in) | Published | [W] |
 
+## The carvings
+
+The guardstones, lions, dwarfs and Buddha statues are sculpted in `js/sculpt.js`. Their overall sizes come from the tables above. Everything else about them, such as pose, dress and faces, was read by eye from photos, so it is all at the **Photo** level of trust.
+
+| Carving | What the photos show, and the model follows | Source |
+|---|---|---|
+| Guardstones | A cobra king standing with his weight on one hip, under a seven-headed hood and a tall crown. The hand nearer the stairs raises a pot; the other holds a flowering stem. A dwarf stands on each side of his feet. | [P-guard] |
+| Lions | Seated, one paw raised, tail curling up behind, between small pilasters. | [P19], [P-guard] |
+| Dwarfs | Squatting, in several poses, on the upper band and on every stair riser. | [P19], [P-guard] |
+| North Buddha | Plain cap of hair dipping to a point over the brow, lowered eyes, long slit ears, robe over the left shoulder only. Mended breaks cross the face, chest and arms. | [P07] |
+| East Buddha | Only the lap and a low block of the body survive. | [P07] |
+
+Known differences from the real carvings:
+
+- One guardstone design is used for every pair, mirrored left and right. The real stones differ from each other.
+- The band figures repeat two lion poses and three dwarf poses. The real ones vary far more, and many are badly worn.
+- The snakes' heads spread apart more than on the real stones, where the hood is one joined shape.
+- The stair dwarfs are smaller than the real ones and have no pilasters between them.
+- The west and south Buddhas copy the north one, without its breaks.
+
 ## What was rebuilt
 
 Bell's 1907 report [ASC07, pp. 24–25] says the 1906 and 1907 seasons rebuilt the stairs, the north porch, the retaining wall and much of the carved stone facing, and relaid the lower paving. So most of the stonework is original stone **put back in place**, not untouched. The south-west quarter was the most damaged. The model marks this stone separately.
@@ -89,5 +109,6 @@ Bell's 1907 report [ASC07, pp. 24–25] says the 1906 and 1907 seasons rebuilt t
 - [P-main] https://commons.wikimedia.org/wiki/File:Polonnaruwa_Vatadage.jpg
 - [P-north] Wikimedia Commons, `The Quadrangle Vatadage, Ancient City of Polonnaruwa, Sri Lanka (2).jpg`
 - [P-moon] Wikimedia Commons, `Polonnaruwa - Vatadage Complex (22738549354).jpg`
+- [P-guard] Wikimedia Commons, `Polonnaruwa 0302.jpg`, `Polonnaruwa 0303.jpg` and `Polonnaruwa 0304.jpg`
 
 Photos were used only to look at. None are copied into the model.

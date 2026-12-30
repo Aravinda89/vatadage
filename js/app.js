@@ -108,7 +108,7 @@ function setSun(hour) {
 const VIEWS = {
   Whole: [[18.5, 13, -29.5], [0, 4.2, -2.2]],
   'North porch': [[.6, 1.75, -31.5], [0, 3.7, -12]],
-  'East stairs': [[17.4, Y1 + 1.6, -.5], [11.4, Y2 + .55, 0]],
+  'East stairs': [[19.5, Y1 + 1.45, .55], [14.2, Y1 + 1, 0]],
   Inside: [[.8, Y2 + 1.6, -9.6], [-.15, Y2 + 1.95, 0]],
   Friezes: [[12.6, Y1 + 1.25, -9.4], [8.7, Y1 + 1.5, -8.7]],
   Above: [[1, 44, -9], [0, 1, -1.5]],
@@ -116,8 +116,8 @@ const VIEWS = {
 
 function pose(name) {
   const [p, t] = VIEWS[name].map(v => new THREE.Vector3(...v));
-  // Step back on tall screens so the whole building stays in view.
-  if (camera.aspect < 1.1 && (name === 'Whole' || name === 'Above')) p.sub(t).multiplyScalar(Math.min(1.6, 1.1 / camera.aspect)).add(t);
+  // Step back on tall screens so that everything stays in view.
+  if (camera.aspect < 1.1 && ['Whole', 'Above', 'East stairs'].includes(name)) p.sub(t).multiplyScalar(Math.min(1.6, 1.1 / camera.aspect)).add(t);
   return [p, t];
 }
 
@@ -139,9 +139,19 @@ function show(which) {
   shared.uRoof.value = lit ? 1 : 0;
 }
 
+// Figures near the camera are drawn in full detail, the rest in a lighter version.
+function detail(which) {
+  for (const { near, far, ball, reach } of models[which].figures) {
+    const close = camera.position.distanceTo(ball.center) - ball.radius < reach;
+    near.forEach(m => { m.visible = close; });
+    far.forEach(m => { m.visible = !close; });
+  }
+}
+
 function pass(which, x, width) {
   if (width <= 0) return;
   show(which);
+  detail(which);
   renderer.setScissor(x, 0, width, innerHeight);
   renderer.shadowMap.needsUpdate = stale[which];
   stale[which] = false;
@@ -246,7 +256,8 @@ function wire() {
 }
 
 async function start() {
-  await carveAll(async f => { progress(.05 + f * .6, 'Carving the figures'); await nextFrame(); });
+  progress(.05, 'Carving the figures');
+  await carveAll(f => { progress(.05 + f * .6); return nextFrame(); }, small ? 1.4 : 1);
   progress(.68, 'Laying the stone and brick'); await nextFrame();
   models = { today: build('today') };
   progress(.8, 'Raising the original'); await nextFrame();

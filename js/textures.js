@@ -15,26 +15,24 @@ function relief(c, strength, wrap, softness = 2) {
   for (let i = 0; i < a.length; i++) a[i] = src[i * 4] / 255;
   const X = wrap ? x => (x + w) % w : x => Math.min(w - 1, Math.max(0, x));
   const Y = wrap ? y => (y + h) % h : y => Math.min(h - 1, Math.max(0, y));
+  // Average of each pixel and its neighbours: along the rows first, then down the columns.
+  const rows = new Float32Array(w * h), left = Int32Array.from({ length: w }, (_, x) => X(x - 1)), right = Int32Array.from({ length: w }, (_, x) => X(x + 1));
   const blur = (from, to) => {
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      let s = 0;
-      for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) s += from[X(x + i) + w * Y(y + j)];
-      to[x + w * y] = s / 9;
-    }
+    for (let y = 0, i = 0; y < h; y++) for (let x = 0, r = y * w; x < w; x++, i++) rows[i] = from[r + left[x]] + from[i] + from[r + right[x]];
+    for (let y = 0, i = 0; y < h; y++) for (let x = 0, up = Y(y - 1) * w, down = Y(y + 1) * w; x < w; x++, i++) to[i] = (rows[up + x] + rows[i] + rows[down + x]) / 9;
   };
   for (let i = 0; i < softness; i++) { blur(a, b); [a, b] = [b, a]; }
   let wide = a.slice(), tmp = new Float32Array(w * h);
   for (let i = 0; i < 6; i++) { blur(wide, tmp); [wide, tmp] = [tmp, wide]; }
   const make = () => { const q = document.createElement('canvas'); q.width = w; q.height = h; return q; };
   const nC = make(), sC = make(), n = new ImageData(w, h), s = new ImageData(w, h);
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const i = (x + w * y) * 4;
-    const nx = (a[X(x - 1) + w * y] - a[X(x + 1) + w * y]) * strength;
-    const ny = (a[x + w * Y(y + 1)] - a[x + w * Y(y - 1)]) * strength;
-    const l = Math.hypot(nx, ny, 1);
-    n.data.set([(nx / l * .5 + .5) * 255, (ny / l * .5 + .5) * 255, (1 / l * .5 + .5) * 255, 255], i);
-    const v = Math.max(0, Math.min(1, .86 + (a[i / 4] - wide[i / 4]) * 2.6 + (a[i / 4] - .5) * .35)) * 255;
-    s.data.set([v, v, v, 255], i);
+  const N = n.data, S = s.data;
+  for (let y = 0, k = 0, i = 0; y < h; y++) for (let x = 0, r = y * w, up = Y(y - 1) * w, down = Y(y + 1) * w; x < w; x++, k++, i += 4) {
+    const nx = (a[r + left[x]] - a[r + right[x]]) * strength, ny = (a[down + x] - a[up + x]) * strength;
+    const l = Math.sqrt(nx * nx + ny * ny + 1);
+    N[i] = (nx / l * .5 + .5) * 255; N[i + 1] = (ny / l * .5 + .5) * 255; N[i + 2] = (1 / l * .5 + .5) * 255;
+    S[i] = S[i + 1] = S[i + 2] = (.86 + (a[k] - wide[k]) * 2.6 + (a[k] - .5) * .35) * 255;
+    N[i + 3] = S[i + 3] = 255;
   }
   nC.getContext('2d').putImageData(n, 0, 0);
   sC.getContext('2d').putImageData(s, 0, 0);
