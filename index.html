@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Polonnaruwa Vatadage, then and now</title>
+<meta name="claude:search" content="Interactive 3D reconstruction of the Polonnaruwa Vatadage, a circular Buddhist relic house in Sri Lanka. Drag a divider to compare today's ruin with an imagined 12th-century original, switch between roof theories, change the time of day, and colour each part by how strong the evidence is.">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Yaldevi:wght@400;500;600;700&display=swap">
+<style>
+:root{--basalt:#1c1815;--basalt2:#322b26;--sand:#f4ead6;--dim:#c9bba2;--brick:#c4502e}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;height:100dvh;overflow:hidden;background:var(--basalt);color:var(--sand);color-scheme:dark;font:500 16px/1.4 Yaldevi,"Noto Sans Sinhala",system-ui,sans-serif}
+#scene{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#scene:active{cursor:grabbing}
+header{position:fixed;top:0;left:0;padding:18px 22px;pointer-events:none;text-shadow:0 1px 14px #0009,0 0 3px #0007}
+h1{margin:0;font-size:clamp(24px,3.4vw,40px);line-height:1.05;font-weight:700}
+header p{margin:6px 0 0;font-size:clamp(15px,1.6vw,18px)}
+#divider{position:fixed;top:0;bottom:0;width:0;border-left:2px solid var(--sand);pointer-events:none}
+#divider span{position:absolute;top:34%;padding:4px 12px;background:var(--basalt);white-space:nowrap;font-weight:600}
+#divider span:first-child{right:12px}
+#divider span:nth-child(2){left:12px}
+#handle{position:absolute;top:46%;left:-1px;width:48px;height:48px;margin:-24px;border-radius:50%;border:2px solid var(--basalt);background:var(--sand);color:var(--basalt);cursor:ew-resize;touch-action:none;pointer-events:auto;padding:0;display:grid;place-items:center}
+#panel{position:fixed;left:0;right:0;bottom:0;background:var(--basalt);padding:10px 22px 12px;display:flex;flex-wrap:wrap;gap:8px 26px;align-items:center}
+#more{display:contents}
+fieldset{border:0;margin:0;padding:0;display:flex;align-items:center;gap:10px}
+legend{float:left;padding:0;color:var(--dim);font-size:15px}
+.seg{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none}
+button{font:inherit;color:var(--sand);background:var(--basalt2);border:0;min-height:44px;padding:0 14px;white-space:nowrap;cursor:pointer;flex:none}
+.seg button:first-child{border-radius:6px 0 0 6px}.seg button:last-child{border-radius:0 6px 6px 0}
+button:hover{background:#463c34}
+button[aria-pressed=true]{background:var(--brick);color:#fff}
+#evidence{border-radius:6px}
+:focus-visible{outline:3px solid #ffd27a;outline-offset:2px}
+label{display:flex;align-items:center;gap:10px;color:var(--dim);font-size:15px;min-height:44px}
+input[type=range]{accent-color:var(--brick);width:150px;height:44px}
+output{color:var(--sand);min-width:4.6em;font-variant-numeric:tabular-nums}
+#legend{position:fixed;right:22px;top:18px;margin:0;padding:12px 16px;list-style:none;background:var(--basalt);font-size:15px;display:grid;gap:6px;max-width:min(330px,calc(100vw - 32px))}
+#legend li{display:flex;gap:10px;align-items:center}
+#legend i{width:18px;height:18px;border-radius:3px;flex:none}
+#loading{position:fixed;inset:0;background:var(--basalt);display:grid;place-content:center;justify-items:start;gap:14px;padding:24px;transition:opacity .6s}
+#loading strong{font-size:clamp(30px,6vw,52px);line-height:1.05;max-width:12em}
+#loading div{width:min(420px,80vw);height:8px;background:var(--basalt2)}
+#bar{display:block;height:100%;width:3%;background:var(--brick)}
+#step{margin:0;color:var(--dim)}
+.ready #loading{opacity:0;pointer-events:none}
+@media(max-width:900px),(max-height:560px){
+  header{padding:14px 16px}
+  #panel{padding:8px 12px 10px;gap:6px}
+  /* One sideways-scrolling row, so the controls never cover the building. */
+  #more{display:flex;gap:14px;align-items:center;width:100%;overflow-x:auto;scrollbar-width:thin}
+  #more>*{flex:none}
+  #modes{width:100%}
+  #modes button{flex:1}
+  button{padding:0 12px;font-size:15px}
+  #legend{right:auto;left:12px;top:84px;font-size:14px}
+}
+@media(prefers-reduced-motion:reduce){#loading{transition:none}}
+</style>
+<script type="importmap">
+{"imports":{
+"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+"three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+}}
+</script>
+</head>
+<body>
+<canvas id="scene" aria-label="3D model of the Polonnaruwa Vatadage. Drag to turn it, scroll or pinch to zoom."></canvas>
+<header>
+  <h1>Polonnaruwa Vatadage</h1>
+  <p lang="si">පොලොන්නරුව වටදාගෙය</p>
+</header>
+<div id="divider">
+  <span>Today</span><span>When built</span>
+  <button id="handle" type="button" role="slider" aria-label="Divider between today and when built" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50">
+    <svg width="26" height="16" viewBox="0 0 26 16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2 2 8l6 6M18 2l6 6-6 6"/></svg>
+  </button>
+</div>
+<ul id="legend" hidden></ul>
+<section id="panel" aria-label="Controls">
+  <div class="seg" id="modes" role="group" aria-label="Which version to show">
+    <button type="button" data-split="1">Today</button><button type="button" data-split=".5" aria-pressed="true">Compare</button><button type="button" data-split="0">When built</button>
+  </div>
+  <div id="more">
+  <div class="seg" id="views" role="group" aria-label="Viewpoint"></div>
+  <fieldset id="roofs"><legend>Roof</legend>
+    <div class="seg"><button type="button" data-roof="cone">Cone</button><button type="button" data-roof="dome">Dome</button><button type="button" data-roof="open">None</button></div>
+  </fieldset>
+  <label for="hour">Sun <input id="hour" type="range" min="6.5" max="17.5" step=".25" value="9"><output id="clock" for="hour">9:00 am</output></label>
+  <button id="evidence" type="button" aria-pressed="false">Show what is known</button>
+  </div>
+</section>
+<div id="loading" role="status">
+  <strong>Building the Vatadage</strong>
+  <div><span id="bar"></span></div>
+  <p id="step">Loading</p>
+</div>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
